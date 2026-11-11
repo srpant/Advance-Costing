@@ -782,6 +782,9 @@ body.warm .calc-btn.calc-eq{background:linear-gradient(180deg,#8B5E3C,#6B3D1E);c
 .ing2 .ing-del-btn{width:30px;height:30px;font-size:18px;justify-self:end}
 .ing-total-val,.ing-total-row{font-variant-numeric:tabular-nums}
 
+.ac-item.ac-active{background:var(--tag-bg) !important;box-shadow:inset 3px 0 0 var(--accent)}
+button:focus-visible,[role="button"]:focus-visible,select:focus-visible,a:focus-visible,[tabindex="0"]:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
 .ac-hl{color:var(--accent);font-weight:800}
 .ac-hint{padding:6px 12px;font-size:11px;font-style:italic;color:var(--text-muted);background:var(--tag-bg);border-bottom:1px solid var(--border)}
 
@@ -1463,6 +1466,15 @@ body.dark{color-scheme:dark}
         <div style="font-size:11px;color:var(--text-muted);margin-top:8px;line-height:1.5">Some browsers (Brave Night mode, Chrome “Force dark”) recolour every website and web pages cannot switch that off. For the exact Light / Warm colours, turn off dark mode for this site in the browser.</div>
       </div>
       <div>
+        <div class="settings-label" style="margin-bottom:4px">⌨️ Keyboard (external keyboard)</div>
+        <div style="font-size:12px;color:var(--text-sub);line-height:1.6;margin-bottom:10px"><b>Enter</b> = next field · <b>Shift+Enter</b> = previous · <b>Tab</b> = any button or field · <b>Enter on a button</b> = press it · <b>↑ / ↓</b> = choose an ingredient suggestion</div>
+        <div class="settings-label" style="font-size:11px;margin-bottom:6px">Enter in the Qty field</div>
+        <div style="display:flex;gap:8px">
+          <button type="button" id="kbOptNext" class="fd-opt" onclick="setKbQtyEnter('next')">➡️ Next field<br><span style="font-weight:600;font-size:10px;opacity:.8">Unit → Waste → Cost → Add</span></button>
+          <button type="button" id="kbOptAdd" class="fd-opt" onclick="setKbQtyEnter('add')">⚡ Add ingredient<br><span style="font-weight:600;font-size:10px;opacity:.8">fastest entry</span></button>
+        </div>
+      </div>
+      <div>
         <div class="settings-label" style="margin-bottom:4px">App accent colour</div>
         <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;line-height:1.5">Recolours the whole app — header, buttons, tabs and highlights — on top of Light / Warm / Dark.</div>
         <div id="accentSwatches" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"></div>
@@ -1547,7 +1559,7 @@ body.dark{color-scheme:dark}
     </div>
 
     <div style="text-align:center;padding:20px 0;color:var(--text-muted);font-size:12px">
-      Recipe Management & Costing — Mobile V108.26<br>Santosh Kumar Pant
+      Recipe Management & Costing — Mobile V108.27<br>Santosh Kumar Pant
     </div>
   </div>
 
@@ -2035,12 +2047,15 @@ function init(){
   const savedTheme=settings.theme||(settings.dark?'dark':'warm');
   if(settings.accent) customAccent=settings.accent;
   darkPolicy=settings.darkPolicy==='keep'?'keep':'auto';
+  kbQtyEnter=settings.kbQtyEnter==='add'?'add':'next';
   forcedDark=detectForcedDark();
   fieldColors={text:settings.fieldText||null,fill:settings.fieldFill||null};
   applyTheme(savedTheme);  // visual only — don't save yet, inputs not loaded
   applyFieldColors();
   renderColorSettings();
   updateForcedDarkUI();
+  updateKbUI();
+  kbStart();
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) refreshForcedDark(true); });
   window.addEventListener('pageshow',function(){ refreshForcedDark(true); });
   window.addEventListener('focus',function(){ refreshForcedDark(true); });
@@ -2345,6 +2360,163 @@ function refreshForcedDark(notify){
   }
   updateForcedDarkUI();
 }
+
+// ════════════════════════════════════════════════════════════════════════
+//  KEYBOARD NAVIGATION (external keyboard on phone/tablet)
+//   Enter = next field · Shift+Enter = previous · Enter on a button = press it
+//   Tab = every button/field · ↑/↓ = choose an ingredient suggestion
+// ════════════════════════════════════════════════════════════════════════
+var kbQtyEnter='next';   // 'next' = Enter in Qty goes to the next field · 'add' = Enter in Qty adds the ingredient
+var _kbLast=0;
+function _kbIsEnter(e){ return e.key==='Enter'||e.key==='Go'||e.key==='Next'||e.keyCode===13; }
+function _kbDup(e){   // keydown + keypress both fire for one physical key; handle once
+  var now=Date.now();
+  if(e.type==='keypress'&&now-_kbLast<150) return true;
+  if(e.type==='keydown') _kbLast=now;
+  return false;
+}
+function _kbVisible(el){
+  if(!el||!el.getClientRects().length) return false;
+  var cs=getComputedStyle(el); return cs.visibility!=='hidden'&&cs.display!=='none';
+}
+var _KB_SEL='input:not([type=hidden]):not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),a[href],[role="button"]:not([aria-disabled="true"]),[tabindex]';
+function _kbScope(el){
+  for(var n=el.parentElement;n&&n!==document.body;n=n.parentElement){
+    if(getComputedStyle(n).position==='fixed') return n;
+  }
+  return document.body;
+}
+function _kbList(scope){
+  var all=Array.prototype.slice.call(scope.querySelectorAll(_KB_SEL)).filter(function(el){
+    var ti=el.getAttribute('tabindex'); if(ti!==null&&parseInt(ti,10)<0) return false;
+    if(el.closest('[inert]')) return false;
+    return _kbVisible(el);
+  });
+  var pos=all.filter(function(e){return parseInt(e.getAttribute('tabindex')||'0',10)>0;}).sort(function(a,b){return parseInt(a.getAttribute('tabindex'),10)-parseInt(b.getAttribute('tabindex'),10);});
+  return pos.concat(all.filter(function(e){return !(parseInt(e.getAttribute('tabindex')||'0',10)>0);}));
+}
+function kbFocus(el){
+  if(!el) return false;
+  el.focus();
+  try{ if(el.tagName==='INPUT'&&/^(text|number|search|tel|email|url|password)$/.test(el.type||'text')) el.select(); }catch(e){}
+  try{ el.scrollIntoView({block:'center'}); }catch(e){}
+  return true;
+}
+function kbMove(from,dir){
+  var list=_kbList(_kbScope(from)); var i=list.indexOf(from);
+  if(i<0) return false;
+  var next=list[i+dir];
+  return next?kbFocus(next):false;
+}
+var _KB_NO_ENTER={checkbox:1,radio:1,range:1,color:1,file:1,button:1,submit:1,reset:1,image:1};
+function _kbEnterMoves(t){
+  if(!t||!t.tagName) return false;
+  if(t.hasAttribute('data-enter')) return false;
+  var tag=t.tagName;
+  if(tag==='SELECT') return true;
+  if(tag==='INPUT'){
+    var ty=(t.type||'text').toLowerCase();
+    if(_KB_NO_ENTER[ty]||ty==='search') return false;
+    if(/search/i.test(t.id||'')) return false;
+    return !t.readOnly;
+  }
+  return false;
+}
+function _kbGlobal(e){
+  if(e.defaultPrevented||e.isComposing||e.keyCode===229) return;
+  var lock=document.getElementById('lockModal'); if(lock&&lock.style.display==='flex') return;
+  if(e.ctrlKey||e.altKey||e.metaKey) return;
+  var t=e.target; if(!t||!t.isConnected) return;
+  if(_kbIsEnter(e)){
+    if(_kbEnterMoves(t)){
+      if(_kbDup(e)){ e.preventDefault(); return; }
+      e.preventDefault(); kbMove(t,e.shiftKey?-1:1); return;
+    }
+    // Enter on a "pseudo button" (div/span with onclick) behaves like a real button
+    if(t.getAttribute&&t.getAttribute('role')==='button'&&t.tagName!=='BUTTON'){
+      if(_kbDup(e)){ e.preventDefault(); return; }
+      e.preventDefault(); t.click();
+    }
+  } else if((e.key===' '||e.key==='Spacebar')&&e.type==='keydown'&&t.getAttribute&&t.getAttribute('role')==='button'&&t.tagName!=='BUTTON'){
+    e.preventDefault(); t.click();
+  }
+}
+document.addEventListener('keydown',_kbGlobal,false);
+document.addEventListener('keypress',_kbGlobal,false);
+// Make every clickable <div>/<span> reachable with Tab, and show where the cursor is
+function kbEnhance(root){
+  (root||document).querySelectorAll('[onclick]:not(button):not(a):not(input):not(select):not(textarea):not([tabindex]):not([role])').forEach(function(el){
+    if(el.classList.contains('ac-item')||el.tagName==='LABEL'||el.tagName==='BODY'||el.tagName==='HTML') return;
+    if(el.querySelector('input,select,textarea')) return;
+    el.setAttribute('tabindex','0'); el.setAttribute('role','button');
+  });
+}
+var _kbObsT=null;
+function kbStart(){
+  kbEnhance(document);
+  try{ new MutationObserver(function(){ clearTimeout(_kbObsT); _kbObsT=setTimeout(function(){kbEnhance(document);},120); }).observe(document.body,{childList:true,subtree:true}); }catch(e){}
+}
+// ── ingredient card keys ──
+function _ingChain(di){ return ['ing-name-'+di,'ing-qty-'+di,'ing-unit-'+di,'ing-waste-'+di,'ing-cost-'+di,'ingAddBtn']; }
+function ingKey(e,field,di){
+  if(e.isComposing||e.keyCode===229) return;
+  if(e.type==='keydown'&&e.key==='Tab'){ if(field==='qty'&&typeof calcEvaluate==='function') calcEvaluate(); return; }
+  var el=e.target;
+  if(field==='name'&&e.type==='keydown'&&(e.key==='ArrowDown'||e.key==='ArrowUp')){ acArrow(e,di); return; }
+  if(field==='name'&&e.type==='keydown'&&e.key==='Escape'){ var d=document.getElementById('ac-'+di); if(d) d.classList.remove('open'); return; }
+  if(!_kbIsEnter(e)||e.ctrlKey||e.altKey||e.metaKey) return;
+  e.preventDefault(); e.stopPropagation();
+  if(_kbDup(e)) return;
+  var chain=_ingChain(di);
+  if(e.shiftKey){ var pi=chain.indexOf(el.id||''); kbFocus(document.getElementById(chain[Math.max(0,pi-1)])); return; }
+  var go=function(id){ var n=document.getElementById(id); if(n&&!n.disabled) kbFocus(n); };
+  if(field==='name'){ ingNameEnter(di); return; }
+  if(field==='qty'){ if(typeof calcEvaluate==='function') calcEvaluate(); if(kbQtyEnter==='add'){ commitIngredient(); } else go('ing-unit-'+di); return; }
+  if(field==='unit'){ go('ing-waste-'+di); return; }
+  if(field==='waste'){ go('ing-cost-'+di); return; }
+  if(field==='cost'){
+    if(kbQtyEnter==='add'){ commitIngredient(); return; }
+    var b=document.getElementById('ingAddBtn'); if(b&&!b.disabled) kbFocus(b); else go('ing-name-'+di);
+  }
+}
+function acArrow(e,di){
+  var drop=document.getElementById('ac-'+di); if(!drop||!drop.classList.contains('open')) return;
+  var items=[].slice.call(drop.querySelectorAll('.ac-item')); if(!items.length) return;
+  e.preventDefault();
+  var cur=items.findIndex(function(x){return x.classList.contains('ac-active');});
+  var nxt=e.key==='ArrowDown'?(cur+1)%items.length:(cur<=0?items.length-1:cur-1);
+  items.forEach(function(x){x.classList.remove('ac-active');}); items[nxt].classList.add('ac-active');
+  try{ items[nxt].scrollIntoView({block:'nearest'}); }catch(err){}
+}
+function ingNameEnter(di){
+  var input=document.getElementById('ing-name-'+di); if(!input) return;
+  var drop=document.getElementById('ac-'+di);
+  var active=drop&&drop.querySelector('.ac-item.ac-active');
+  var toQty=function(){ var q=document.getElementById('ing-qty-'+di); if(q&&document.activeElement!==q) kbFocus(q); };
+  if(active){
+    active.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}));
+    setTimeout(toQty,30); return;
+  }
+  // No arrow-selection: auto-pick the best match when what was typed is the start of its name ("butte" → Butter)
+  var val=input.value.trim();
+  if(val&&typeof rankIngredients==='function'){
+    var r=rankIngredients(val,1), m=r.items[0];
+    if(m&&!r.fuzzy&&_acNorm(m.name).indexOf(_acNorm(val))===0){
+      selectIng(di,m.name,parseFloat(m.cost)||0,m.unit||'g',parseFloat(m.gPerCup)||null);
+      if(drop) drop.classList.remove('open');
+      setTimeout(toQty,30); return;
+    }
+  }
+  if(drop) drop.classList.remove('open');
+  toQty();
+}
+function setKbQtyEnter(v){ kbQtyEnter=(v==='add')?'add':'next'; saveSettings(); updateKbUI(); }
+function updateKbUI(){
+  var a=document.getElementById('kbOptNext'), b=document.getElementById('kbOptAdd');
+  if(a) a.classList.toggle('on',kbQtyEnter==='next');
+  if(b) b.classList.toggle('on',kbQtyEnter==='add');
+}
+
 function setDarkPolicy(p){ darkPolicy=p; applyTheme(userTheme); saveSettings(); updateForcedDarkUI(); }
 function updateForcedDarkUI(){
   var st=document.getElementById('fdStatus');
@@ -2442,6 +2614,7 @@ function saveSettings(){
     dark:t==='dark',
     theme:t,
     darkPolicy:darkPolicy,
+    kbQtyEnter:kbQtyEnter,
     currency:currentCurrency,
     chefName:nameEl?nameEl.value:'Santosh Kumar Pant',
     chefTitle:titleEl?titleEl.value:'Executive Chef',
@@ -2525,10 +2698,10 @@ function renderRows(){
   // Name row
   H += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">';
   H += '<div class="ac-wrap" style="flex:1;position:relative">';
-  H += '<input type="text" id="ing-name-'+di+'" class="ing-card-input ing-card-name" tabindex="1"';
+  H += '<input type="text" id="ing-name-'+di+'" class="ing-card-input ing-card-name"';
   H += ' value="'+escH(draft.name||'')+'" placeholder="Ingredient name"';
   H += ' oninput="onNameInput('+di+',this.value);var b=document.getElementById(\'ingAddBtn\');if(b){b.disabled=!this.value.trim();b.style.opacity=this.value.trim()?\'1\':\'0.45\';}"';
-  H += ' onkeydown="(function(e){if(e.key===\'Enter\'||e.keyCode===13||e.key===\'Tab\'||e.keyCode===9){e.preventDefault();var q=document.getElementById(\'ing-qty-'+di+'\');if(q){q.focus();q.select();}}})(event)"';
+  H += ' onkeydown="ingKey(event,\'name\','+di+')" onkeypress="ingKey(event,\'name\','+di+')"';
   H += ' autocomplete="off" spellcheck="false" inputmode="text"/>';
   H += '<div class="ac-drop" id="ac-'+di+'"></div>';
   H += '</div>';
@@ -2540,23 +2713,23 @@ function renderRows(){
   H += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">';
   // QTY
   H += '<div><label class="ing-card-lbl">QTY</label><div style="position:relative">';
-  H += '<input type="text" id="ing-qty-'+di+'" class="ing-card-input fld-q" tabindex="2"';
+  H += '<input type="text" id="ing-qty-'+di+'" class="ing-card-input fld-q"';
   H += ' value="'+escH(String(draft.qty||''))+'" placeholder="0"';
   H += ' inputmode="decimal" autocomplete="off"';
   H += ' oninput="onQtyExprInput('+di+')"';
   H += ' onfocus="showCalcBar('+di+')"';
   H += ' onblur="setTimeout(function(){hideCalcBar();},200)"';
-  H += ' onkeydown="(function(e){if(e.key===\'Enter\'||e.keyCode===13||e.key===\'Tab\'||e.keyCode===9){e.preventDefault();calcEvaluate();commitIngredient();}})(event)"';
+  H += ' onkeydown="ingKey(event,\'qty\','+di+')" onkeypress="ingKey(event,\'qty\','+di+')"';
   H += ' style="padding-right:28px"/>';
   H += '<span id="qty-eq-'+di+'" onclick="calcEvaluate()" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:12px;font-weight:800;color:var(--accent);cursor:pointer;display:none;user-select:none">=</span>';
   H += '</div></div>';
   // UNIT + + button
   H += '<div><label class="ing-card-lbl">UNIT '+dbHint+'</label>';
   H += '<div style="display:flex;gap:6px;align-items:stretch">';
-  H += '<select id="ing-unit-'+di+'" class="fld-u" onchange="onRowChange('+di+')" tabindex="-1"';
+  H += '<select id="ing-unit-'+di+'" class="fld-u" onchange="onRowChange('+di+')" onkeydown="ingKey(event,\'unit\','+di+')"';
   H += ' style="flex:1;padding:10px 8px;border-radius:12px;border:1.5px solid var(--border);background:var(--bg);font-size:14px;font-weight:700;color:var(--text);font-family:inherit;outline:none">';
   H += uOpts+'</select>';
-  H += '<button id="ingAddBtn" onclick="commitIngredient()" tabindex="-1"'+(btnDis?' disabled':'')+' type="button"';
+  H += '<button id="ingAddBtn" onclick="commitIngredient()"'+(btnDis?' disabled':'')+' type="button"';
   H += ' style="flex-shrink:0;width:48px;height:48px;border:none;border-radius:12px;background:linear-gradient(180deg,var(--btn-hi),var(--btn-lo));color:#fff;font-size:28px;font-weight:700;cursor:'+(btnDis?'not-allowed':'pointer')+';display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(107,33,168,0.5);font-family:inherit;opacity:'+(btnDis?'0.45':'1')+';transition:opacity .15s,transform .1s">+</button>';
   H += '</div></div>';
   H += '</div>';
@@ -2564,13 +2737,13 @@ function renderRows(){
   // WASTE % + COST row
   H += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px">';
   H += '<div><label class="ing-card-lbl">WASTE %</label>';
-  H += '<input type="number" id="ing-waste-'+di+'" class="ing-card-input" tabindex="-1"';
+  H += '<input type="number" id="ing-waste-'+di+'" class="ing-card-input"';
   H += ' value="'+(draft.waste||0)+'" min="0" max="100" step="1" inputmode="decimal"';
-  H += ' oninput="onRowChange('+di+')" onkeydown="if(event.key===\'Enter\'||event.keyCode===13){event.preventDefault();document.getElementById(\'ing-cost-'+di+'\')?.focus();}"/></div>';
+  H += ' oninput="onRowChange('+di+')" onkeydown="ingKey(event,\'waste\','+di+')" onkeypress="ingKey(event,\'waste\','+di+')"/></div>';
   H += '<div><label class="ing-card-lbl">COST/'+(escH(draft.dbUnit||draft.unit||'g'))+' ('+currSym()+')</label>';
-  H += '<input type="number" id="ing-cost-'+di+'" class="ing-card-input" tabindex="-1"';
+  H += '<input type="number" id="ing-cost-'+di+'" class="ing-card-input"';
   H += ' value="'+(draft.cost||'')+'" placeholder="0.0000" step="any" min="0" inputmode="decimal"';
-  H += ' oninput="onRowChange('+di+')" onkeydown="if(event.key===\'Enter\'||event.keyCode===13){event.preventDefault();commitIngredient();}"/></div>';
+  H += ' oninput="onRowChange('+di+')" onkeydown="ingKey(event,\'cost\','+di+')" onkeypress="ingKey(event,\'cost\','+di+')"/></div>';
   H += '</div>';
 
   // Total line
@@ -5318,47 +5491,6 @@ function saveScaledRecipe(){
   showToast('⚖️ Saved "'+copy.name+'"');
   checkAutoBackupReminder();
 }
-
-document.addEventListener('keydown', function(e){
-  if(e.key!=='Enter'&&e.key!=='Go'&&e.key!=='Next'&&e.keyCode!==13) return;
-  var el=e.target;
-  if(!el||!el.id) return;
-  var nameMatch=el.id.match(/^ing-name-(\d+)$/);
-  if(nameMatch){
-    e.preventDefault();
-    var idx=parseInt(nameMatch[1]);
-    var qty=document.getElementById('ing-qty-'+idx);
-    if(qty){qty.focus();qty.select();}
-    return;
-  }
-  var qtyMatch=el.id.match(/^ing-qty-(\d+)$/);
-  if(qtyMatch){
-    e.preventDefault();
-    e.stopPropagation();
-    var rowIdx=parseInt(qtyMatch[1]);
-    var nameEl=document.getElementById('ing-name-'+rowIdx);
-    if(nameEl&&nameEl.value.trim()){addRow();}
-    else if(nameEl){nameEl.focus();}
-    return;
-  }
-}, true);
-
-document.addEventListener('keypress', function(e){
-  if(e.key!=='Enter'&&e.key!=='Go'&&e.key!=='Next'&&e.keyCode!==13) return;
-  var el=e.target;
-  if(!el||!el.id) return;
-  var nameMatch=el.id.match(/^ing-name-(\d+)$/);
-  if(nameMatch){e.preventDefault();var qty=document.getElementById('ing-qty-'+parseInt(nameMatch[1]));if(qty){qty.focus();qty.select();}return;}
-  var qtyMatch=el.id.match(/^ing-qty-(\d+)$/);
-  if(qtyMatch){
-    e.preventDefault();
-    var rowIdx=parseInt(qtyMatch[1]);
-    var nameEl=document.getElementById('ing-name-'+rowIdx);
-    if(nameEl&&nameEl.value.trim()){addRow();}
-    else if(nameEl){nameEl.focus();}
-    return;
-  }
-}, true);
 
 const BACKUP_DATE_KEY='rcm_last_backup';
 
