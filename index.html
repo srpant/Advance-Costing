@@ -1468,9 +1468,10 @@ body.dark{color-scheme:dark}
       <div>
         <div class="settings-label" style="margin-bottom:4px">⌨️ Keyboard (external keyboard)</div>
         <div style="font-size:12px;color:var(--text-sub);line-height:1.6;margin-bottom:10px"><b>Enter</b> = next field · <b>Shift+Enter</b> = previous · <b>Tab</b> = any button or field · <b>Enter on a button</b> = press it · <b>↑ / ↓</b> = choose an ingredient suggestion</div>
-        <div class="settings-label" style="font-size:11px;margin-bottom:6px">Enter in the Qty field</div>
+        <div class="settings-label" style="font-size:11px;margin-bottom:6px">Enter in the Qty field (external keyboard)</div>
+        <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;line-height:1.5">📱 With the <b>phone's own keyboard</b>, Enter in Qty always adds the ingredient and puts the cursor back on the next Ingredient name. Enter on Unit also adds it. Waste and Cost stay optional (Tab or tap).</div>
         <div style="display:flex;gap:8px">
-          <button type="button" id="kbOptNext" class="fd-opt" onclick="setKbQtyEnter('next')">➡️ Next field<br><span style="font-weight:600;font-size:10px;opacity:.8">Unit → Waste → Cost → Add</span></button>
+          <button type="button" id="kbOptNext" class="fd-opt" onclick="setKbQtyEnter('next')">➡️ Next field<br><span style="font-weight:600;font-size:10px;opacity:.8">Qty → Unit → Enter adds</span></button>
           <button type="button" id="kbOptAdd" class="fd-opt" onclick="setKbQtyEnter('add')">⚡ Add ingredient<br><span style="font-weight:600;font-size:10px;opacity:.8">fastest entry</span></button>
         </div>
       </div>
@@ -1559,7 +1560,7 @@ body.dark{color-scheme:dark}
     </div>
 
     <div style="text-align:center;padding:20px 0;color:var(--text-muted);font-size:12px">
-      Recipe Management & Costing — Mobile V108.27<br>Santosh Kumar Pant
+      Recipe Management & Costing — Mobile V108.28<br>Santosh Kumar Pant
     </div>
   </div>
 
@@ -2470,14 +2471,29 @@ function ingKey(e,field,di){
   var chain=_ingChain(di);
   if(e.shiftKey){ var pi=chain.indexOf(el.id||''); kbFocus(document.getElementById(chain[Math.max(0,pi-1)])); return; }
   var go=function(id){ var n=document.getElementById(id); if(n&&!n.disabled) kbFocus(n); };
+  // Physical keys report e.code ('Enter'); phone (on-screen) keyboards don't.
+  var hw=(e.code==='Enter'||e.code==='NumpadEnter');
   if(field==='name'){ ingNameEnter(di); return; }
-  if(field==='qty'){ if(typeof calcEvaluate==='function') calcEvaluate(); if(kbQtyEnter==='add'){ commitIngredient(); } else go('ing-unit-'+di); return; }
-  if(field==='unit'){ go('ing-waste-'+di); return; }
+  if(field==='qty'){
+    if(typeof calcEvaluate==='function') calcEvaluate();
+    // On-screen keyboard: a dropdown (Unit) can't take Enter and would hide the keyboard -> add right away
+    if(!hw||kbQtyEnter==='add'){ commitIngredient(); } else go('ing-unit-'+di);
+    return;
+  }
+  if(field==='unit'){ commitIngredient(); return; }          // Enter on Unit = add ingredient, cursor -> new ingredient
   if(field==='waste'){ go('ing-cost-'+di); return; }
   if(field==='cost'){
-    if(kbQtyEnter==='add'){ commitIngredient(); return; }
+    if(!hw||kbQtyEnter==='add'){ commitIngredient(); return; }
     var b=document.getElementById('ingAddBtn'); if(b&&!b.disabled) kbFocus(b); else go('ing-name-'+di);
   }
+}
+var _kbHWSeen=false;
+document.addEventListener('keydown',function(e){ if(e.code&&e.code!=='Unidentified') _kbHWSeen=true; },true);
+function ingUnitPicked(di){
+  if(_kbHWSeen) return;
+  try{ if(!window.matchMedia('(pointer:coarse)').matches) return; }catch(err){ return; }
+  var q=document.getElementById('ing-qty-'+di);
+  if(q&&!q.value) setTimeout(function(){ q.focus(); },80);
 }
 function acArrow(e,di){
   var drop=document.getElementById('ac-'+di); if(!drop||!drop.classList.contains('open')) return;
@@ -2698,7 +2714,7 @@ function renderRows(){
   // Name row
   H += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">';
   H += '<div class="ac-wrap" style="flex:1;position:relative">';
-  H += '<input type="text" id="ing-name-'+di+'" class="ing-card-input ing-card-name"';
+  H += '<input type="text" id="ing-name-'+di+'" class="ing-card-input ing-card-name" enterkeyhint="next"';
   H += ' value="'+escH(draft.name||'')+'" placeholder="Ingredient name"';
   H += ' oninput="onNameInput('+di+',this.value);var b=document.getElementById(\'ingAddBtn\');if(b){b.disabled=!this.value.trim();b.style.opacity=this.value.trim()?\'1\':\'0.45\';}"';
   H += ' onkeydown="ingKey(event,\'name\','+di+')" onkeypress="ingKey(event,\'name\','+di+')"';
@@ -2713,7 +2729,7 @@ function renderRows(){
   H += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">';
   // QTY
   H += '<div><label class="ing-card-lbl">QTY</label><div style="position:relative">';
-  H += '<input type="text" id="ing-qty-'+di+'" class="ing-card-input fld-q"';
+  H += '<input type="text" id="ing-qty-'+di+'" class="ing-card-input fld-q" enterkeyhint="done"';
   H += ' value="'+escH(String(draft.qty||''))+'" placeholder="0"';
   H += ' inputmode="decimal" autocomplete="off"';
   H += ' oninput="onQtyExprInput('+di+')"';
@@ -2726,7 +2742,7 @@ function renderRows(){
   // UNIT + + button
   H += '<div><label class="ing-card-lbl">UNIT '+dbHint+'</label>';
   H += '<div style="display:flex;gap:6px;align-items:stretch">';
-  H += '<select id="ing-unit-'+di+'" class="fld-u" onchange="onRowChange('+di+')" onkeydown="ingKey(event,\'unit\','+di+')"';
+  H += '<select id="ing-unit-'+di+'" class="fld-u" onchange="onRowChange('+di+');ingUnitPicked('+di+')" onkeydown="ingKey(event,\'unit\','+di+')"';
   H += ' style="flex:1;padding:10px 8px;border-radius:12px;border:1.5px solid var(--border);background:var(--bg);font-size:14px;font-weight:700;color:var(--text);font-family:inherit;outline:none">';
   H += uOpts+'</select>';
   H += '<button id="ingAddBtn" onclick="commitIngredient()"'+(btnDis?' disabled':'')+' type="button"';
