@@ -4327,6 +4327,22 @@ function renderSubList(){
   grid.innerHTML=list.map(r=>recipeCardHTML(r,true)).join('');
 }
 
+function kkCatColor(cat){
+  var c=String(cat||'').toLowerCase();
+  if(/non.?veg|chicken|meat|mutton|beef|pork|seafood|fish|prawn/.test(c))return '#C83C32';
+  if(/protein/.test(c))return '#E87722';
+  if(/vegan|vegetarian|veg\b/.test(c))return '#5AA03C';
+  if(/dessert|sweet|ice.?cream/.test(c))return '#8C50A0';
+  if(/pastry|bakery|bread|cake|muffin|cookie|biscuit/.test(c))return '#5A5AC8';
+  if(/salad/.test(c))return '#28A08C';
+  if(/main|course|curry|gravy/.test(c))return '#C83C32';
+  if(/soup/.test(c))return '#D9A441';
+  if(/starter|appetizer|snack/.test(c))return '#D95F8E';
+  if(/breakfast/.test(c))return '#E0A526';
+  if(/beverage|drink|juice|coffee|tea/.test(c))return '#2E8FB8';
+  if(/sub/.test(c))return '#28A08C';
+  return '#C46E3E';
+}
 function recipeCardHTML(r,isSub=false){
   if(!r||!r.id||!r.name) return '';
   const rid=String(r.id);
@@ -4334,15 +4350,15 @@ function recipeCardHTML(r,isSub=false){
   const fc=r.tfc||0;
   const fcColor=fc<=28?'#6ee7b7':fc<=35?'#fbbf24':'#f87171';
   const fcBorder=fc<=28?'#3d8a52':fc<=35?'#92620e':'#7a2020';
-  return`<div class="recipe-card" onclick="viewRecipe('${rid}')" style="cursor:pointer;position:relative;overflow:hidden" data-rid="${rid}">
+  return`<div class="recipe-card" onclick="viewRecipe('${rid}')" style="cursor:pointer;position:relative;overflow:hidden;--kk-cat:${kkCatColor(r.category||(isSub?'sub':''))}" data-rid="${rid}">
     <div class="recipe-card-body" style="align-items:center">
       <div class="recipe-card-icon">${iconHtml}</div>
       <div class="recipe-card-info" style="flex:1;min-width:0">
         <div class="recipe-card-name">${escH(r.name)}</div>
         ${r.category?`<div class="recipe-card-cat">${escH(r.category)}</div>`:''}
         ${isSub?`<div class="recipe-card-cat">Sub Recipe</div>`:''}
-        ${recipeHasNoIngredients(r)?`<div style="margin-top:2px"><span style="font-size:10px;font-weight:800;color:var(--bad)">⚠️ no ingredients</span></div>`:''}
-        ${!isSub&&fc?`<div style="margin-top:2px"><span style="font-size:10px;font-weight:800;padding:2px 7px;border-radius:5px;background:#0f1f12;border:1px solid ${fcBorder};color:${fcColor}">FC ${fc.toFixed(1)}%</span></div>`:''}
+        ${recipeHasNoIngredients(r)?`<div class="kk-card-meta"><span class="kk-noing">⚠️ no ingredients</span></div>`:''}
+        ${!isSub&&fc?`<div class="kk-card-meta"><span class="kk-fc-pill" style="border:1px solid ${fcBorder};color:${fcColor}">FC ${fc.toFixed(1)}%</span></div>`:''}
       </div>
       <div class="recipe-card-prices">
         <div class="recipe-price-val">${currFmt(r.perPort||0)}</div>
@@ -7265,5 +7281,24 @@ function saveQuickAddIng() {
   }
 })();
 </script>
+
+<style>
+/* compact colourful round-cut recipe cards + circular dish photo (Sanu approved preview) */
+.recipe-card{border-radius:20px!important;margin-bottom:8px!important;box-shadow:0 2px 10px rgba(0,0,0,.10),var(--card-shadow)!important}
+.recipe-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--kk-cat,#C46E3E);z-index:2;pointer-events:none}
+.recipe-card-body{padding:8px 12px 8px 16px!important;gap:10px!important}
+.recipe-card-icon{width:52px!important;height:52px!important;border-radius:50%!important;font-size:24px!important;background:color-mix(in srgb,var(--kk-cat,#C46E3E) 16%,var(--bg-card))!important;border:2px solid color-mix(in srgb,var(--kk-cat,#C46E3E) 55%,transparent)!important}
+.recipe-card-icon img{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:50%!important;display:block}
+.recipe-card-info{display:flex;flex-wrap:wrap;align-items:center;column-gap:7px;row-gap:2px}
+.recipe-card-name{flex:1 1 100%;font-size:16px!important;line-height:1.15!important}
+.recipe-card-cat{font-size:11px!important;line-height:1.2;margin-top:0!important;color:color-mix(in srgb,var(--kk-cat,#C46E3E) 72%,var(--text))!important}
+.kk-card-meta{display:inline-flex;align-items:center}
+.kk-noing{font-size:10.5px;font-weight:800;color:var(--bad);white-space:nowrap}
+.kk-fc-pill{font-size:10.5px;font-weight:800;padding:1px 8px;border-radius:999px;background:#0f1f12;white-space:nowrap;line-height:1.5}
+.recipe-card-prices{padding:0!important;gap:0!important;justify-content:center}
+.recipe-price-val{font-size:15px!important;line-height:1.1!important}
+.recipe-price-lbl{font-size:9.5px!important;line-height:1.15!important}
+.recipe-card-prices .sell-price{margin-top:3px!important}
+</style>
 </body>
 </html>
