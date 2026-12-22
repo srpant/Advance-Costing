@@ -1837,7 +1837,7 @@ button[id^="sort-"]{height:46px;min-height:46px;padding:0 13px !important;border
     <div style="text-align:center;margin:18px 4px 6px;padding:16px 14px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:20px;box-shadow:var(--card-shadow)">
       <div style="font-size:16px;font-weight:800;letter-spacing:.4px;color:var(--accent)">© Chef Santosh</div>
       <div style="width:44px;height:2px;border-radius:2px;background:var(--accent);opacity:.55;margin:8px auto"></div>
-      <div style="font-size:11.5px;color:var(--text-muted)">Recipe Management &amp; Costing — Mobile V108.00</div>
+      <div style="font-size:11.5px;color:var(--text-muted)">Recipe Management &amp; Costing — Mobile V108.01</div>
     </div>
   </div>
 
@@ -3938,19 +3938,75 @@ function renderAllergens(){
   grid.appendChild(addBtn);
 }
 
+// Dish photos are shrunk on upload (approved by Sanu 2026-12-21): a full-size
+// phone photo is 2-5 MB and a few of them fill browser storage, after which
+// _persistRecipes drops large photos. Target ~30-50 KB per photo, which is
+// still clear in the round recipe-card circle and the photo zone.
+function _dishPhotoTargetSize(w,h,maxDim){
+  if(!w||!h) return {w:maxDim,h:maxDim};
+  var scale=Math.min(1,maxDim/Math.max(w,h));
+  return {w:Math.max(1,Math.round(w*scale)),h:Math.max(1,Math.round(h*scale))};
+}
+function _dishPhotoDataUrlBytes(dataUrl){
+  var comma=String(dataUrl).indexOf(',');
+  if(comma<0) return String(dataUrl).length;
+  return Math.round((String(dataUrl).length-comma-1)*3/4);
+}
+function _shrinkDishPhoto(file,done){
+  var url=null;
+  try{ url=URL.createObjectURL(file); }catch(e){}
+  if(!url){ done(null); return; }
+  var img=new Image();
+  img.onload=function(){
+    try{
+      var attempts=[
+        {max:640,q:0.82},{max:640,q:0.72},{max:560,q:0.68},
+        {max:480,q:0.62},{max:400,q:0.58},{max:320,q:0.52}
+      ];
+      var best=null;
+      for(var i=0;i<attempts.length;i++){
+        var size=_dishPhotoTargetSize(img.naturalWidth,img.naturalHeight,attempts[i].max);
+        var canvas=document.createElement('canvas');
+        canvas.width=size.w; canvas.height=size.h;
+        var ctx=canvas.getContext('2d');
+        ctx.fillStyle='#FFF8EB'; ctx.fillRect(0,0,size.w,size.h);
+        ctx.drawImage(img,0,0,size.w,size.h);
+        best=canvas.toDataURL('image/jpeg',attempts[i].q);
+        if(_dishPhotoDataUrlBytes(best)<=52000) break;
+      }
+      URL.revokeObjectURL(url);
+      done(best);
+    }catch(e){ URL.revokeObjectURL(url); done(null); }
+  };
+  img.onerror=function(){ URL.revokeObjectURL(url); done(null); };
+  img.src=url;
+}
 function onDishPhotoChange(input){
-  if(!input.files[0]) return;
-  const reader=new FileReader();
-  reader.onload=e=>{
-    currentPhotoDataUrl=e.target.result;
+  var file=input.files&&input.files[0];
+  if(!file) return;
+  var applyPhoto=function(dataUrl){
+    currentPhotoDataUrl=dataUrl;
     const img=document.getElementById('dishPhotoImg');
-    img.src=e.target.result;img.style.display='block';
+    img.src=dataUrl;img.style.display='block';
     document.getElementById('photoPlaceholder').style.display='none';
     document.getElementById('photoZone').classList.add('loaded');
     document.getElementById('clearPhotoBtn').classList.remove('hidden');
     scheduleAutosave();
   };
-  reader.readAsDataURL(input.files[0]);
+  _shrinkDishPhoto(file,function(shrunk){
+    if(shrunk){
+      applyPhoto(shrunk);
+      var before=file.size>=1048576?(file.size/1048576).toFixed(1)+' MB':Math.round(file.size/1024)+' KB';
+      var after=Math.max(1,Math.round(_dishPhotoDataUrlBytes(shrunk)/1024))+' KB';
+      if(typeof showToast==='function') showToast('📷 Photo halki kar di: '+before+' → '+after);
+    }else{
+      // Shrink failed (unusual format): keep the original so the photo is not lost.
+      const reader=new FileReader();
+      reader.onload=e=>applyPhoto(e.target.result);
+      reader.readAsDataURL(file);
+    }
+    input.value='';
+  });
 }
 function clearDishPhoto(){
   currentPhotoDataUrl=null;
@@ -7316,6 +7372,24 @@ function saveQuickAddIng() {
 .recipe-price-val{font-size:15px!important;line-height:1.1!important}
 .recipe-price-lbl{font-size:9.5px!important;line-height:1.15!important}
 .recipe-card-prices .sell-price{margin-top:3px!important}
+</style>
+<style>
+/* Total Weight: small gold/copper pill like the FC pill, same place (Sanu: thoda aur chhota) */
+#totalWeightDisplay{
+  display:inline-flex!important;align-items:center;justify-content:center;
+  width:auto!important;max-width:100%;min-height:32px;height:32px;
+  margin-top:4px;padding:4px 14px!important;
+  border-radius:999px!important;border:1.5px solid #92400E!important;
+  background:linear-gradient(90deg,#E8AA20,#B45309)!important;
+  color:#FFF8E6!important;font-size:14px!important;font-weight:900!important;
+  letter-spacing:.2px;box-shadow:0 3px 10px rgba(146,64,14,.35);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+body.dark #totalWeightDisplay{
+  background:linear-gradient(90deg,#D99A16,#A85B2A)!important;
+  border-color:#E8B45A!important;color:#FFF8E6!important;
+  box-shadow:0 3px 10px rgba(0,0,0,.45);
+}
 </style>
 </body>
 </html>
