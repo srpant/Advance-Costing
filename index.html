@@ -1050,6 +1050,20 @@ button[onclick="saveAsSubRecipe()"],button[onclick="clearForm()"]{flex:1 1 0 !im
 .nav-label{font-size:8.5px;letter-spacing:0}
 .nav-item.active::after{bottom:3px}
 .content-area{padding-bottom:2px}
+/* floating pill dock bottom bar, thoda patla (Sanu Option 2, 2026-12-23) */
+.bottom-nav{margin:4px 16px calc(8px + env(safe-area-inset-bottom,0px));padding:4px 6px;
+  border-radius:999px;border:1.5px solid rgba(232,180,90,.55) !important;
+  box-shadow:0 8px 22px rgba(0,0,0,.30) !important}
+.nav-item{min-height:48px;padding:4px 1px 5px;gap:1px;border-radius:999px;color:rgba(255,248,235,.72)}
+.nav-item .nav-label{color:rgba(255,248,235,.72);font-size:8px}
+.nav-icon-wrap{width:30px;height:30px;border-radius:999px}
+.nav-icon{font-size:20px}
+.nav-item.active{background:linear-gradient(135deg,#D97B3F,#B45309);color:#FFF8EB !important;
+  box-shadow:0 3px 10px rgba(180,83,9,.45)}
+.nav-item.active .nav-label{color:#FFF8EB !important}
+.nav-item.active::after{display:none}
+.nav-badge{top:2px;right:calc(50% - 21px)}
+
 /* same-size round-cut search boxes, whole app (Sanu request) */
 .search-bar{min-height:48px;margin:0 -4px 10px;padding:0 16px;gap:8px;border-radius:20px;
   box-shadow:0 3px 10px rgba(0,0,0,.10);box-sizing:border-box}
